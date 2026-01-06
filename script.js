@@ -437,7 +437,7 @@ export async function loadOnnxAll(basePath, opts, onProgress) {
 
     try {
         // Download counting
-        await fetch('https://huggingface.co/Supertone/supertonic-2/resolve/main/config.json');
+        await fetch('https://huggingface.co/Supertone/supertonic/resolve/main/config.json');
     } catch (error) {
         console.warn('Failed to update download count:', error);
     }
@@ -744,7 +744,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Text validation constants
     const MIN_CHARS = 10;
     const MAX_CHUNK_LENGTH_DEFAULT = 300; // Maximum length for each chunk (default)
-    const MAX_CHUNK_LENGTH_KO = 120; // Maximum length for Korean
+    const MAX_CHUNK_LENGTH_KO = 130; // Maximum length for Korean
     function getMaxChunkLength() {
         return currentLanguage === 'ko' ? MAX_CHUNK_LENGTH_KO : MAX_CHUNK_LENGTH_DEFAULT;
     }
@@ -2699,8 +2699,19 @@ document.addEventListener('DOMContentLoaded', () => {
     
     if (speakerList) {
         speakerItems.forEach(item => {
+            // Track if click was triggered by touch event (to prevent double execution)
+            let clickFromTouch = false;
+            
             // Click handler
             item.addEventListener('click', async (e) => {
+                // On mobile, ignore native click events (we'll trigger manually from touchend)
+                if (isMobileViewport() && !clickFromTouch) {
+                    return;
+                }
+                
+                // Reset flag
+                clickFromTouch = false;
+                
                 if (voiceSelectDisabled || modelsLoading || isGenerating) return;
                 
                 const selectedVoice = item.dataset.voice;
@@ -2746,7 +2757,9 @@ document.addEventListener('DOMContentLoaded', () => {
         
             // Hover handler for tooltip
             if (speakerTooltip) {
+                // Desktop hover events
                 item.addEventListener('mouseenter', (e) => {
+                    if (isMobileViewport()) return; // Skip on mobile
                     const voice = item.dataset.voice;
                     if (voice && VOICE_DESCRIPTIONS[voice]) {
                         speakerTooltip.textContent = VOICE_DESCRIPTIONS[voice];
@@ -2756,13 +2769,108 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
                 
                 item.addEventListener('mousemove', (e) => {
+                    if (isMobileViewport()) return; // Skip on mobile
                     if (speakerTooltip.style.display === 'block') {
                         updateTooltipPosition(e, speakerTooltip);
                     }
                 });
                 
                 item.addEventListener('mouseleave', () => {
+                    if (isMobileViewport()) return; // Skip on mobile
                     speakerTooltip.style.display = 'none';
+                });
+                
+                // Mobile touch events
+                let touchStartTime = 0;
+                let touchHandled = false;
+                let touchStartY = 0;
+                const TOUCH_MOVE_THRESHOLD = 10; // pixels
+                
+                item.addEventListener('touchstart', (e) => {
+                    if (!isMobileViewport()) return;
+                    
+                    touchHandled = false;
+                    const touch = e.touches[0];
+                    touchStartTime = Date.now();
+                    touchStartY = touch.clientY;
+                    
+                    const voice = item.dataset.voice;
+                    if (voice && VOICE_DESCRIPTIONS[voice]) {
+                        // Prevent default to block text selection
+                        e.preventDefault();
+                        
+                        // Show tooltip with mobile styling
+                        speakerTooltip.textContent = VOICE_DESCRIPTIONS[voice];
+                        speakerTooltip.style.display = 'block';
+                        updateTooltipPositionMobile(speakerTooltip, touch.clientY);
+                    }
+                }, { passive: false });
+                
+                item.addEventListener('touchmove', (e) => {
+                    if (!isMobileViewport()) return;
+                    
+                    const touch = e.touches[0];
+                    const deltaY = Math.abs(touch.clientY - touchStartY);
+                    
+                    // Check if touch moved significantly
+                    if (deltaY > TOUCH_MOVE_THRESHOLD) {
+                        touchHandled = true;
+                        // Hide tooltip if user moves finger
+                        speakerTooltip.style.display = 'none';
+                    }
+                    
+                    // Prevent default to avoid scrolling while showing tooltip
+                    e.preventDefault();
+                }, { passive: false });
+                
+                item.addEventListener('touchend', (e) => {
+                    if (!isMobileViewport()) return;
+                    
+                    const touchEndTime = Date.now();
+                    const touchDuration = touchEndTime - touchStartTime;
+                    
+                    // Hide tooltip
+                    speakerTooltip.style.display = 'none';
+                    
+                    // Always prevent default to avoid text selection
+                    e.preventDefault();
+                    
+                    // Only allow click if it was a short tap without movement
+                    if (!touchHandled && touchDuration < 500) {
+                        // Short tap - trigger click event manually after a small delay
+                        clickFromTouch = true;
+                        setTimeout(() => {
+                            const clickEvent = new MouseEvent('click', {
+                                bubbles: true,
+                                cancelable: true,
+                                view: window
+                            });
+                            item.dispatchEvent(clickEvent);
+                        }, 50);
+                    } else {
+                        // Long press or moved - prevent click
+                        touchHandled = true;
+                        e.stopPropagation();
+                    }
+                }, { passive: false });
+                
+                item.addEventListener('touchcancel', (e) => {
+                    if (!isMobileViewport()) return;
+                    
+                    // Hide tooltip
+                    speakerTooltip.style.display = 'none';
+                    touchHandled = true;
+                    
+                    // Prevent default
+                    e.preventDefault();
+                }, { passive: false });
+                
+                // Prevent context menu (long press menu)
+                item.addEventListener('contextmenu', (e) => {
+                    if (isMobileViewport()) {
+                        e.preventDefault();
+                        return false;
+                    }
                 });
             }
         });
@@ -2791,6 +2899,36 @@ document.addEventListener('DOMContentLoaded', () => {
             tooltip.style.top = (event.clientY + 40) + 'px';
         }
         if (tooltipRect.bottom > windowHeight) {
+            tooltip.style.top = (windowHeight - tooltipRect.height - 10) + 'px';
+        }
+    }
+    
+    // Function to update tooltip position for mobile (centered, 75px above touch point)
+    function updateTooltipPositionMobile(tooltip, touchY) {
+        const windowWidth = window.innerWidth;
+        const windowHeight = window.innerHeight;
+        
+        // Set mobile-specific styles
+        tooltip.style.width = '90%';
+        tooltip.style.left = '5%'; // Center: (100% - 90%) / 2 = 5%
+        tooltip.style.right = 'auto';
+        tooltip.style.marginLeft = '0';
+        tooltip.style.marginRight = '0';
+        tooltip.style.whiteSpace = 'normal';
+        tooltip.style.textAlign = 'center';
+        
+        // Position tooltip 75px above touch point (60px + 15px)
+        const y = touchY - 75;
+        tooltip.style.top = y + 'px';
+        
+        // Adjust if tooltip goes off screen
+        const tooltipRect = tooltip.getBoundingClientRect();
+        
+        if (tooltipRect.top < 10) {
+            // If tooltip goes above viewport, position it below touch point instead
+            tooltip.style.top = (touchY + 20) + 'px';
+        }
+        if (tooltipRect.bottom > windowHeight - 10) {
             tooltip.style.top = (windowHeight - tooltipRect.height - 10) + 'px';
         }
     }
