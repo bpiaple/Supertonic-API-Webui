@@ -437,7 +437,7 @@ export async function loadOnnxAll(basePath, opts, onProgress) {
 
     try {
         // Download counting
-        await fetch('https://huggingface.co/Supertone/supertonic/resolve/main/config.json');
+        await fetch('https://huggingface.co/Supertone/supertonic-2/resolve/main/config.json');
     } catch (error) {
         console.warn('Failed to update download count:', error);
     }
@@ -744,7 +744,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Text validation constants
     const MIN_CHARS = 10;
     const MAX_CHUNK_LENGTH_DEFAULT = 300; // Maximum length for each chunk (default)
-    const MAX_CHUNK_LENGTH_KO = 130; // Maximum length for Korean
+    const MAX_CHUNK_LENGTH_KO = 120; // Maximum length for Korean
     function getMaxChunkLength() {
         return currentLanguage === 'ko' ? MAX_CHUNK_LENGTH_KO : MAX_CHUNK_LENGTH_DEFAULT;
     }
