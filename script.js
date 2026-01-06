@@ -775,6 +775,8 @@ document.addEventListener('DOMContentLoaded', () => {
     let customAudioPlayers = [];
 
     const isMobileViewport = () => window.matchMedia('(max-width: 768px)').matches;
+    // Check if device actually supports touch (not just viewport size)
+    const isTouchDevice = () => 'ontouchstart' in window || navigator.maxTouchPoints > 0;
     const trimDecimalsForMobile = (formatted) => {
         if (!formatted) return formatted;
         return isMobileViewport() ? formatted.replace(/\.\d{2}$/, '') : formatted;
@@ -2704,8 +2706,9 @@ document.addEventListener('DOMContentLoaded', () => {
             
             // Click handler
             item.addEventListener('click', async (e) => {
-                // On mobile, ignore native click events (we'll trigger manually from touchend)
-                if (isMobileViewport() && !clickFromTouch) {
+                // On touch devices with mobile viewport, ignore native click events (we'll trigger manually from touchend)
+                // PC (even with narrow viewport) should always handle clicks
+                if (isTouchDevice() && isMobileViewport() && !clickFromTouch) {
                     return;
                 }
                 
@@ -2759,7 +2762,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (speakerTooltip) {
                 // Desktop hover events
                 item.addEventListener('mouseenter', (e) => {
-                    if (isMobileViewport()) return; // Skip on mobile
+                    if (isTouchDevice() && isMobileViewport()) return; // Skip on touch devices with mobile viewport
                     const voice = item.dataset.voice;
                     if (voice && VOICE_DESCRIPTIONS[voice]) {
                         speakerTooltip.textContent = VOICE_DESCRIPTIONS[voice];
@@ -2769,14 +2772,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
                 
                 item.addEventListener('mousemove', (e) => {
-                    if (isMobileViewport()) return; // Skip on mobile
+                    if (isTouchDevice() && isMobileViewport()) return; // Skip on touch devices with mobile viewport
                     if (speakerTooltip.style.display === 'block') {
                         updateTooltipPosition(e, speakerTooltip);
                     }
                 });
                 
                 item.addEventListener('mouseleave', () => {
-                    if (isMobileViewport()) return; // Skip on mobile
+                    if (isTouchDevice() && isMobileViewport()) return; // Skip on touch devices with mobile viewport
                     speakerTooltip.style.display = 'none';
                 });
                 
@@ -2787,7 +2790,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const TOUCH_MOVE_THRESHOLD = 10; // pixels
                 
                 item.addEventListener('touchstart', (e) => {
-                    if (!isMobileViewport()) return;
+                    if (!isTouchDevice() || !isMobileViewport()) return;
                     
                     touchHandled = false;
                     const touch = e.touches[0];
@@ -2807,7 +2810,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }, { passive: false });
                 
                 item.addEventListener('touchmove', (e) => {
-                    if (!isMobileViewport()) return;
+                    if (!isTouchDevice() || !isMobileViewport()) return;
                     
                     const touch = e.touches[0];
                     const deltaY = Math.abs(touch.clientY - touchStartY);
@@ -2824,7 +2827,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }, { passive: false });
                 
                 item.addEventListener('touchend', (e) => {
-                    if (!isMobileViewport()) return;
+                    if (!isTouchDevice() || !isMobileViewport()) return;
                     
                     const touchEndTime = Date.now();
                     const touchDuration = touchEndTime - touchStartTime;
@@ -2855,7 +2858,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }, { passive: false });
                 
                 item.addEventListener('touchcancel', (e) => {
-                    if (!isMobileViewport()) return;
+                    if (!isTouchDevice() || !isMobileViewport()) return;
                     
                     // Hide tooltip
                     speakerTooltip.style.display = 'none';
@@ -2867,7 +2870,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 
                 // Prevent context menu (long press menu)
                 item.addEventListener('contextmenu', (e) => {
-                    if (isMobileViewport()) {
+                    if (isTouchDevice() && isMobileViewport()) {
                         e.preventDefault();
                         return false;
                     }
