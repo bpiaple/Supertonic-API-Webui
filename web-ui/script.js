@@ -671,16 +671,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Configuration
     const REF_EMBEDDING_PATHS = {
-        'F1': 'assets/voice_styles/F1.json',
-        'F2': 'assets/voice_styles/F2.json',
-        'F3': 'assets/voice_styles/F3.json',
-        'F4': 'assets/voice_styles/F4.json',
-        'F5': 'assets/voice_styles/F5.json',
-        'M1': 'assets/voice_styles/M1.json',
-        'M2': 'assets/voice_styles/M2.json',
-        'M3': 'assets/voice_styles/M3.json',
-        'M4': 'assets/voice_styles/M4.json',
-        'M5': 'assets/voice_styles/M5.json'
+        'F1': '../assets/voice_styles/F1.json',
+        'F2': '../assets/voice_styles/F2.json',
+        'F3': '../assets/voice_styles/F3.json',
+        'F4': '../assets/voice_styles/F4.json',
+        'F5': '../assets/voice_styles/F5.json',
+        'M1': '../assets/voice_styles/M1.json',
+        'M2': '../assets/voice_styles/M2.json',
+        'M3': '../assets/voice_styles/M3.json',
+        'M4': '../assets/voice_styles/M4.json',
+        'M5': '../assets/voice_styles/M5.json'
     };
 
     // Voice descriptions
@@ -1293,7 +1293,7 @@ document.addEventListener('DOMContentLoaded', () => {
             try {
                 showDemoStatus('<strong>Loading configuration...</strong>', 'info', 5);
             
-            const basePath = 'assets/onnx';
+            const basePath = '../assets/onnx';
             
             // Load config
             cfgs = await loadCfgs(basePath);
