@@ -39,7 +39,7 @@ app = FastAPI(
     lifespan=lifespan,
     docs_url="/docs",
     redoc_url=None,  # Disable default ReDoc to use custom one
-    openapi_url="/openapi.json"
+    openapi_url="/openapi.json",
 )
 
 # Add CORS middleware
@@ -64,11 +64,33 @@ VoiceType = str
 class TTSRequest(BaseModel):
     text: str = Field(..., description="Text to synthesize", min_length=1)
     voice: VoiceType = Field(default="F3", description="Voice to use for synthesis")
-    speed: float = Field(default=1.05, ge=0.5, le=2.0, description="Speech speed multiplier (default: 1.05)")
-    total_steps: int = Field(default=5, ge=2, le=16, description="Number of synthesis steps (default: 5, higher=better quality but slower)")
-    max_chunk_length: int = Field(default=300, ge=100, le=1000, description="Max characters per chunk (default: 300)")
-    silence_duration: float = Field(default=0.3, ge=0.0, le=2.0, description="Silence between chunks in seconds (default: 0.3)")
-    verbose: bool = Field(default=False, description="Print detailed progress information")
+    speed: float = Field(
+        default=1.05,
+        ge=0.5,
+        le=2.0,
+        description="Speech speed multiplier (default: 1.05)",
+    )
+    total_steps: int = Field(
+        default=5,
+        ge=2,
+        le=16,
+        description="Number of synthesis steps (default: 5, higher=better quality but slower)",
+    )
+    max_chunk_length: int = Field(
+        default=300,
+        ge=100,
+        le=1000,
+        description="Max characters per chunk (default: 300)",
+    )
+    silence_duration: float = Field(
+        default=0.3,
+        ge=0.0,
+        le=2.0,
+        description="Silence between chunks in seconds (default: 0.3)",
+    )
+    verbose: bool = Field(
+        default=False, description="Print detailed progress information"
+    )
 
     model_config = {
         "json_schema_extra": {
@@ -80,7 +102,7 @@ class TTSRequest(BaseModel):
                     "total_steps": 5,
                     "max_chunk_length": 300,
                     "silence_duration": 0.3,
-                    "verbose": False
+                    "verbose": False,
                 }
             ]
         }
@@ -103,11 +125,7 @@ class HealthResponse(BaseModel):
 @app.get("/", tags=["General"])
 async def root():
     """Root endpoint"""
-    return {
-        "message": "Supertonic TTS API",
-        "version": "2.0.0",
-        "docs": "/docs"
-    }
+    return {"message": "Supertonic TTS API", "version": "2.0.0", "docs": "/docs"}
 
 
 @app.get("/redoc", include_in_schema=False)
@@ -142,7 +160,7 @@ async def get_voices():
 async def synthesize_speech(request: TTSRequest):
     """
     Synthesize speech from text
-    
+
     Returns audio file in WAV format with metadata in headers:
     - X-Processing-Time: Time taken to generate audio (seconds)
     - X-Audio-Duration: Duration of generated audio (seconds)
@@ -150,13 +168,13 @@ async def synthesize_speech(request: TTSRequest):
     """
     if not tts_engine:
         raise HTTPException(status_code=503, detail="TTS engine not initialized")
-    
+
     try:
         start_time = time.time()
-        
+
         # Get voice style
         voice_style = tts_engine.get_voice_style(voice_name=request.voice)
-        
+
         # Synthesize speech with all parameters
         wav, duration = tts_engine.synthesize(
             text=request.text,
@@ -165,17 +183,19 @@ async def synthesize_speech(request: TTSRequest):
             speed=request.speed,
             max_chunk_length=request.max_chunk_length,
             silence_duration=request.silence_duration,
-            verbose=request.verbose
+            verbose=request.verbose,
         )
-        
+
         processing_time = time.time() - start_time
-        audio_duration = float(duration[0]) if hasattr(duration, '__getitem__') else float(duration)
+        audio_duration = (
+            float(duration[0]) if hasattr(duration, "__getitem__") else float(duration)
+        )
         rtf = processing_time / audio_duration if audio_duration > 0 else 0
-        
+
         # Save to temporary file and read back
         with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as temp_file:
             temp_path = temp_file.name
-        
+
         try:
             tts_engine.save_audio(wav, temp_path)
             with open(temp_path, "rb") as f:
@@ -184,7 +204,7 @@ async def synthesize_speech(request: TTSRequest):
             # Clean up temp file
             if os.path.exists(temp_path):
                 os.unlink(temp_path)
-        
+
         # Return audio with metadata headers
         return Response(
             content=wav_bytes,
@@ -195,9 +215,9 @@ async def synthesize_speech(request: TTSRequest):
                 "X-Audio-Duration": f"{audio_duration:.3f}",
                 "X-RTF": f"{rtf:.3f}",
                 "X-Voice": request.voice,
-            }
+            },
         )
-        
+
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Synthesis failed: {str(e)}")
 
@@ -206,7 +226,7 @@ async def synthesize_speech(request: TTSRequest):
 async def synthesize_speech_stream(request: TTSRequest):
     """
     Synthesize speech from text with progressive streaming
-    
+
     Streams audio chunks as they are generated using Server-Sent Events (SSE).
     Each event contains:
     - chunk_index: Index of the current chunk
@@ -215,28 +235,28 @@ async def synthesize_speech_stream(request: TTSRequest):
     - duration: Duration of this chunk in seconds
     - processing_time: Time taken to generate this chunk
     - is_final: Boolean indicating if this is the last chunk
-    
+
     The client can start playing the first chunk immediately while subsequent chunks
     are still being generated.
     """
-    
+
     async def generate_chunks():
         if not tts_engine:
             raise HTTPException(status_code=503, detail="TTS engine not initialized")
-        
+
         try:
             start_time = time.time()
-            
+
             # Get voice style
             voice_style = tts_engine.get_voice_style(voice_name=request.voice)
-            
+
             # Split text into chunks using supertonic's text_chunk function
             chunks = chunk_text(request.text, max_len=request.max_chunk_length)
             total_chunks = len(chunks)
-            
+
             for i, text_chunk in enumerate(chunks):
                 chunk_start_time = time.time()
-                
+
                 # Generate audio for this chunk
                 wav, duration = tts_engine.synthesize(
                     text=text_chunk,
@@ -245,16 +265,22 @@ async def synthesize_speech_stream(request: TTSRequest):
                     speed=request.speed,
                     max_chunk_length=request.max_chunk_length,
                     silence_duration=0,  # No silence in individual chunks
-                    verbose=request.verbose
+                    verbose=request.verbose,
                 )
-                
+
                 chunk_processing_time = time.time() - chunk_start_time
-                audio_duration = float(duration[0]) if hasattr(duration, '__getitem__') else float(duration)
-                
+                audio_duration = (
+                    float(duration[0])
+                    if hasattr(duration, "__getitem__")
+                    else float(duration)
+                )
+
                 # Save chunk to temporary file
-                with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as temp_file:
+                with tempfile.NamedTemporaryFile(
+                    suffix=".wav", delete=False
+                ) as temp_file:
                     temp_path = temp_file.name
-                
+
                 try:
                     tts_engine.save_audio(wav, temp_path)
                     with open(temp_path, "rb") as f:
@@ -262,10 +288,10 @@ async def synthesize_speech_stream(request: TTSRequest):
                 finally:
                     if os.path.exists(temp_path):
                         os.unlink(temp_path)
-                
+
                 # Encode audio as base64 for JSON transport
-                audio_base64 = base64.b64encode(wav_bytes).decode('utf-8')
-                
+                audio_base64 = base64.b64encode(wav_bytes).decode("utf-8")
+
                 # Create event data
                 event_data = {
                     "chunk_index": i,
@@ -273,31 +299,32 @@ async def synthesize_speech_stream(request: TTSRequest):
                     "audio_data": audio_base64,
                     "duration": audio_duration,
                     "processing_time": chunk_processing_time,
-                    "rtf": chunk_processing_time / audio_duration if audio_duration > 0 else 0,
+                    "rtf": (
+                        chunk_processing_time / audio_duration
+                        if audio_duration > 0
+                        else 0
+                    ),
                     "is_final": i == total_chunks - 1,
-                    "total_elapsed_time": time.time() - start_time
+                    "total_elapsed_time": time.time() - start_time,
                 }
-                
+
                 # Yield as Server-Sent Event
                 yield f"data: {json.dumps(event_data)}\n\n"
-                
+
                 # Small delay to prevent overwhelming the client
                 await asyncio.sleep(0.01)
-            
+
         except Exception as e:
-            error_data = {
-                "error": str(e),
-                "is_final": True
-            }
+            error_data = {"error": str(e), "is_final": True}
             yield f"data: {json.dumps(error_data)}\n\n"
-    
+
     return StreamingResponse(
         generate_chunks(),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
             "X-Accel-Buffering": "no",  # Disable buffering in nginx
-        }
+        },
     )
 
 
@@ -311,4 +338,5 @@ async def synthesize_batch(texts: list[str], voice: VoiceType = "F3"):
 
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run(app, host="0.0.0.0", port=8600)
